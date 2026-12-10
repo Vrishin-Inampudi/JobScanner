@@ -31,6 +31,13 @@ OTHER = {"bar": "#4DA3FF", "fill": "#1F2C3A", "tag": "#26394D", "tag_text": "#A9
 HAVE = {"fill": "#1E3326", "text": "#8FD6A4"}   # skills you have
 LACK = {"fill": "#3A3020", "text": "#E9BE74"}   # skills you don't
 MAX_SKILLS = 8
+def web_link(url) -> str:
+    """The URL if it's a web page (http or https), else "": job links come from job sites, and a
+    javascript: or data: link must never become something you can click."""
+    url = str(url or "").strip()
+    return url if url.lower().startswith(("https://", "http://")) else ""
+
+
 SANS = "-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Inter,Helvetica,Arial,sans-serif"
 
 
@@ -115,7 +122,7 @@ def _text(matches: list[Match], now: datetime, links=None) -> str:
         skills = f"Skills: {_skills_text(m)}\n" if _skills_text(m) else ""
         fit = f"Fit: {m.fit}/100. {m.fit_why}\n" if m.fit is not None else ""
         draft = f"Draft attached: {draft_filename(p)}\n" if m.draft else ""
-        parts.append(f"{p.company.upper()}\n{p.title}\n{facts}\nWhy: {why}\n{fit}{skills}Apply: {p.apply_url}\n{mark}{draft}")
+        parts.append(f"{p.company.upper()}\n{p.title}\n{facts}\nWhy: {why}\n{fit}{skills}Apply: {web_link(p.apply_url) or '(no web link)'}\n{mark}{draft}")
     return "\n".join(parts)
 
 
@@ -151,10 +158,10 @@ def _event(m: Match, now: datetime, links=None) -> str:
       <div style="font:700 13px/1.4 {SANS};color:{c['tag_text']};letter-spacing:0.2px">{e(p.company)}
         <span style="font-weight:400;color:{MUTED}">&nbsp;·&nbsp; {e(when)}</span></div>
       <div style="font:600 17px/1.35 {SANS};color:{TEXT};margin:3px 0 5px">
-        <a href="{e(p.apply_url)}" style="color:{TEXT};text-decoration:none">{e(p.title)}</a></div>
+        <a href="{e(web_link(p.apply_url) or "#")}" style="color:{TEXT};text-decoration:none">{e(p.title)}</a></div>
       <div style="font:400 13px/1.55 {SANS};color:{MUTED};margin-bottom:10px">{facts}</div>
       <div>{tags}</div>{_skill_chips(m)}{_fit_line(m)}
-      <a href="{e(p.apply_url)}" style="display:inline-block;margin-top:4px;padding:7px 14px;border-radius:7px;
+      <a href="{e(web_link(p.apply_url) or "#")}" style="display:inline-block;margin-top:4px;padding:7px 14px;border-radius:7px;
          background:#2A2A2A;border:1px solid #3A3A3A;color:{TEXT};font:600 13px/1 {SANS};text-decoration:none">Apply &rarr;</a>{_track(p, links)}
     </td></tr>
   </table>
@@ -317,7 +324,7 @@ def _job_list(heading: str, jobs: list[dict], note) -> str:
         return ""
     rows = "".join(
         f'<div style="padding:8px 0;border-top:1px solid {LINE};font:400 14px/1.45 {SANS};color:{TEXT};word-break:break-word">'
-        f'<a href="{html.escape(j["url"], quote=True)}" style="color:{TEXT};text-decoration:none">'
+        f'<a href="{html.escape(web_link(j["url"]) or "#", quote=True)}" style="color:{TEXT};text-decoration:none">'
         f'<span style="font-weight:600">{html.escape(j["company"])}</span> &middot; {html.escape(j["title"])}</a>'
         f'<span style="color:{MUTED};font-size:12px"> &nbsp;{html.escape(note(j))}</span></div>' for j in jobs)
     return (f'<tr><td style="padding:14px 2px 6px"><div style="font:600 13px/1.4 {SANS};color:{MUTED};'
@@ -439,70 +446,6 @@ The guide's commands were written by AI. Read each one before you run it.</td></
     lines += ["Also worth your time:"] + [f"- {KIND.get(a['kind'], 'Topic')}: {a['name']} (named in {a['count']} of your {project.total} applications)"
                                           for a in project.also] if also else []
     return subject, "\n".join(lines).rstrip() + "\n", page
-
-
-def render_paper(paper, quiz: dict, quiz_link: str = "", papers_link: str = "", sample: bool = False) -> tuple[str, str, str]:
-    """The paper email: (subject, plain text, HTML).
-
-    With a quiz link the questions stay on the quiz page; without one (no tracker) they are
-    listed here, with the answers at the very bottom.
-    """
-    e = html.escape
-    subject = ("[Sample] " if sample else "") + f"📄 Paper to read: {paper.title}"
-    label = {"lab": "New from a frontier lab", "core": "From your reading list", "fresh": "New and notable"}.get(paper.lane, "Paper")
-    byline = " · ".join(x for x in (paper.authors, paper.source) if x)
-    safe_url = paper.url if paper.url.startswith("https://") else ""
-    button = lambda text, href, solid: (
-        f'<a href="{e(href, quote=True)}" style="display:inline-block;margin:0 5px 10px;border-radius:980px;padding:11px 22px;font-size:16px;'
-        f'text-decoration:none;{"background:" + P_BUTTON + ";color:#ffffff" if solid else "border:1px solid #424245;color:" + P_BLUE}">{e(text)}</a>')
-    buttons = (button("Read the paper", safe_url, True) if safe_url else "") + (button("Take the quiz", quiz_link, False) if quiz_link else "")
-    choice, opens = quiz.get("choice") or [], quiz.get("open") or []
-    facts = [(f"{quiz.get('minutes')} min", "to read"), (str(len(choice) + len(opens)), "quiz questions")]
-    cells = "".join(f'<td align="center" width="50%" style="padding:0 6px"><div style="font-size:26px;font-weight:700;color:{P_TEXT}">{e(v)}</div>'
-                    f'<div style="font-size:13px;color:{P_MUTED}">{e(k)}</div></td>' for v, k in facts)
-    letters = "ABCD"
-    listed, answers = "", ""
-    if not quiz_link:      # nowhere to host the quiz: put it in the email, answers last
-        items = [f'<div style="margin:0 0 14px"><b>{n}. {e(q["question"])}</b><br>'
-                 + "<br>".join(f"{letters[i]}. {e(o)}" for i, o in enumerate(q["options"])) + "</div>" for n, q in enumerate(choice, 1)]
-        items += [f'<div style="margin:0 0 14px"><b>{n}. {e(q["question"])}</b></div>' for n, q in enumerate(opens, len(choice) + 1)]
-        listed = _panel("Practice questions.", "".join(items))
-        keys = [f'<div style="margin:0 0 10px"><b>{n}. {letters[q["answer"]]}.</b> {e(q["explanation"])} '
-                f'<span style="color:{P_MUTED}">({e(q["section"])})</span></div>' for n, q in enumerate(choice, 1)]
-        keys += [f'<div style="margin:0 0 10px"><b>{n}.</b> {e(q["model_answer"])}</div>' for n, q in enumerate(opens, len(choice) + 1)]
-        answers = _panel("Answers.", "".join(keys))
-    foot = (f'<a href="{e(papers_link, quote=True)}" style="color:{P_BLUE};text-decoration:none">All your papers and scores ›</a><br>'
-            if papers_link else "")
-    page = f"""<!doctype html><html><head><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
-<body style="margin:0;padding:0;background:{P_BG}">
-<div style="display:none;max-height:0;overflow:hidden">{e(str(quiz.get("summary") or "")[:140])}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{P_BG};font-family:{P_FONT}"><tr><td align="center" style="padding:0 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px">
-<tr><td align="center" style="padding:52px 8px 30px">
-  <div style="font-size:13px;font-weight:600;color:{P_ORANGE}">{'Sample paper' if sample else e(label)}</div>
-  <div style="font-size:32px;line-height:1.12;font-weight:700;letter-spacing:-.02em;color:{P_TEXT};margin-top:8px">{e(paper.title)}</div>
-  <div style="font-size:16px;line-height:1.4;color:{P_MUTED};margin-top:12px">{e(byline)}</div>
-  {f'<div style="margin-top:24px">{buttons}</div>' if buttons else ''}
-</td></tr>
-<tr><td style="padding:0 0 30px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{cells}</tr></table></td></tr>
-{_panel("What it says.", e(str(quiz.get("summary") or "")))}
-{_panel("Why it matters for you.", e(str(quiz.get("why") or "")))}
-{listed}{answers}
-<tr><td style="padding:10px 8px 44px;font-size:13px;line-height:1.7;color:{P_MUTED}">{foot}
-The summary and questions were written by AI from the paper. If one looks wrong, trust the paper.</td></tr>
-</table></td></tr></table></body></html>"""
-    lines = [f"Paper to read: {paper.title}", byline, "", f"Read it: {safe_url}" if safe_url else "",
-             f"Take the quiz: {quiz_link}" if quiz_link else "", "", str(quiz.get("summary") or ""), "",
-             "Why it matters for you:", str(quiz.get("why") or ""), "", f"About {quiz.get('minutes')} minutes to read."]
-    if not quiz_link:
-        lines += ["", "Practice questions:"]
-        for n, q in enumerate(choice, 1):
-            lines += ["", f"{n}. {q['question']}"] + [f"   {letters[i]}. {o}" for i, o in enumerate(q["options"])]
-        lines += [f"\n{n}. {q['question']}" for n, q in enumerate(opens, len(choice) + 1)]
-        lines += ["", "", "Answers:"] + [f"{n}. {letters[q['answer']]}. {q['explanation']}" for n, q in enumerate(choice, 1)]
-        lines += [f"{n}. {q['model_answer']}" for n, q in enumerate(opens, len(choice) + 1)]
-    lines += ["", f"All your papers: {papers_link}"] if papers_link else []
-    return subject, "\n".join(l for i, l in enumerate(lines) if l or (i and lines[i - 1])).rstrip() + "\n", page
 
 
 _FILE_TYPES = {"pdf": ("application", "pdf"), "md": ("text", "markdown"),

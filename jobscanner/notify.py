@@ -10,6 +10,7 @@ import logging
 import os
 from urllib.parse import urlsplit
 
+from .emailer import web_link
 from .filters import MAX_PLACES_SHOWN, Match, pretty_location
 from .source import TIMEOUT
 
@@ -38,8 +39,11 @@ def _embed(m: Match) -> dict:
     lines = [" · ".join(x for x in facts if x)]
     if m.fit_why:
         lines.append(m.fit_why)
-    return {"title": f"{p.company}: {p.title}"[:256], "url": p.apply_url, "description": "\n".join(lines)[:1000],
-            "color": TOP_COLOR if m.priority else OTHER_COLOR}
+    embed = {"title": f"{p.company}: {p.title}"[:256], "description": "\n".join(lines)[:1000],
+             "color": TOP_COLOR if m.priority else OTHER_COLOR}
+    if web_link(p.apply_url):   # only ever link to web pages
+        embed["url"] = p.apply_url
+    return embed
 
 
 def send(session, matches: list[Match], env=os.environ) -> bool:

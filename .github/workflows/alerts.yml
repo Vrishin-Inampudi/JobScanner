@@ -9,10 +9,6 @@ on:
         description: "Send a [Test] email of matches from the last 24h (doesn't change what's been seen)"
         type: boolean
         default: false
-      paper:
-        description: "Send one research paper and its quiz now, whatever the day (a real email; uses the Anthropic API)"
-        type: boolean
-        default: false
 
 permissions:
   contents: write         # to save seen postings to the `state` branch
@@ -41,7 +37,7 @@ jobs:
           fi
           cp state/seen.json "$RUNNER_TEMP/seen.before" 2>/dev/null || true
       - name: Check for new internships
-        run: python -m jobscanner ${{ inputs.paper && '--paper-now' || inputs.test && '--test' || '' }}
+        run: python -m jobscanner ${{ inputs.test && '--test' || '' }}
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
@@ -49,7 +45,7 @@ jobs:
           TRACKER_URL: ${{ secrets.TRACKER_URL }}       # optional: application tracker (see README)
           TRACKER_TOKEN: ${{ secrets.TRACKER_TOKEN }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}   # optional: also post urgent matches to Discord
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}       # optional: fit scores, drafts, project guides, paper quizzes
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}       # optional: fit scores, drafts, project guides
           RESUME_TEXT: ${{ secrets.RESUME_TEXT }}                   # ... your resume as plain text
       - name: Save seen postings
         if: always()      # a list that failed still lets the others' progress be kept

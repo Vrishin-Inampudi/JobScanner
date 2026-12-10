@@ -541,3 +541,12 @@ def test_many_sites_down_together_are_one_line_on_mondays():
     assert len(notes) == 1 and notes[0].startswith("5 company career sites haven't loaded since Oct 21 (A, B, C, D, E)")
     assert _trouble_notes(trouble, specs, NOW + timedelta(days=2)) == []              # not Monday
     assert len(_trouble_notes({s.key: began for s in specs[:2]}, specs, monday)) == 2  # a few get a line each
+
+
+def test_a_non_web_apply_link_is_never_clickable():
+    from jobscanner.emailer import web_link
+    assert web_link("https://x/1") == "https://x/1" and web_link("HTTP://x") == "HTTP://x"
+    assert web_link("javascript:alert(1)") == web_link(" data:text/html,x") == web_link(None) == ""
+    m = evaluate(_posting(company="NVIDIA", salary="$40 /hr", apply_url="javascript:alert(1)"), CRIT)
+    subject, text, html_body = render([m], now=datetime.now(timezone.utc))
+    assert "javascript:" not in html_body and "javascript:" not in text

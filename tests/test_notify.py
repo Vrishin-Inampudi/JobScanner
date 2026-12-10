@@ -48,3 +48,10 @@ def test_off_without_a_valid_webhook_and_never_raises(caplog):
     assert s.posts == []
     assert notify.send(Session(fail=True), [match()], ENV) is False
     assert "abc" not in caplog.text   # the webhook URL is a secret: it must not reach the logs
+
+
+def test_a_non_web_apply_link_is_never_linked():
+    s = Session()
+    m = evaluate(posting(company="NVIDIA", salary="$40 /hr", apply_url="javascript:alert(1)"), CRIT)
+    notify.send(s, [m], ENV)
+    assert "url" not in s.posts[0][1]["embeds"][0]
